@@ -217,33 +217,46 @@ class WebdavDriver extends AbstractHierarchicalFilesystemDriver
         return $newFileIdentifier;
     }
 
-    public function createFile($fileName, $parentFolderIdentifier): bool
+    public function createFile($fileName, $parentFolderIdentifier): string
     {
         $newFileIdentifier = $this->getFileIdentifierFromParentFolderAndFileName($parentFolderIdentifier, $fileName);
 
         $fileHandle = \fopen('php://memory', 'rw');
         if (false === $fileHandle) {
-            $this->logger->error('Could not open memory stream containing nothing for storing it in FAL.');
-            return false;
+            throw new FileOperationErrorException(
+                'Could not open memory stream containing nothing for storing it in FAL.',
+                1797674402
+            );
         }
         $written = \fwrite($fileHandle, '');
         if (false === $written) {
-            $this->logger->error('Could not write empty string to memory stream.');
-            return false;
+            throw new FileOperationErrorException(
+                'Could not write empty string to memory stream.',
+                1797674403
+            );
         }
         $seeked = \fseek($fileHandle, 0);
         if (-1 === $seeked) {
-            $this->logger->error('Could not seek memory stream.');
-            return false;
+            throw new FileOperationErrorException(
+                'Could not seek memory stream.',
+                1797674404
+            );
         }
 
         $result = $this->webdavClient->uploadFile($newFileIdentifier, $fileHandle);
+        if (!$result) {
+            throw new FileOperationErrorException(
+                \sprintf('Could not create file "%s".', $newFileIdentifier),
+                1797674401
+            );
+        }
 
         $closed = $this->closeIfStillOpen($fileHandle);
         if (!$closed) {
             $this->logger->notice('Failed to close local file after upload');
         }
-        return $result;
+
+        return $newFileIdentifier;
     }
 
     public function copyFileWithinStorage($fileIdentifier, $targetFolderIdentifier, $fileName): string
