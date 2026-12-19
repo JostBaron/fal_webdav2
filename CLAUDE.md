@@ -29,7 +29,27 @@ The test layout:
 
 There is no linter or build step. To exercise the driver inside TYPO3, install it into one of the Sites (`../../Sites/*/frontend`) via Composer. Then create a File Storage record with the driver "WebDAV driver for FAL".
 
-Supported versions: follow `composer.json`. Each major version targets exactly one TYPO3 major: `main` is 2.x for TYPO3 `^12.4` (PHP `^8.1`), and the `1.x` branch is the TYPO3 10.4/11.5 line (PHP 7.4+). Bugfixes for the 1.x line go to `1.x`, where PHP 8-only syntax must still be avoided. All public TYPO3 12.4 releases on Packagist are flagged by security advisories, because 12.4 is ELTS-only now. As a result, `composer update` refuses to install them by default. The tests use PHPUnit 11, which needs PHP 8.2+, even though the extension itself runs on 8.1. Test metadata goes in attributes (`#[DataProvider]`, `#[CoversClass]`), not docblock annotations, and data providers must be static.
+Supported versions: follow `composer.json`. There is no `ext_emconf.php`: TYPO3 14 deprecates it, and only installations without Composer read it. The Git tag is the version.
+- `main` is 3.x for TYPO3 `^13.4 || ^14.3` (PHP `^8.2`). The same code runs on both, without version checks. The only difference in the driver API is that 14 removed the `$charset` argument of `sanitizeFileName()`.
+- `2.x` is for TYPO3 12.4 (PHP 8.1+). All public 12.4 releases are flagged by security advisories, so `composer update` refuses to install them there by default.
+- `1.x` is for TYPO3 10.4/11.5 (PHP 7.4+), so no PHP 8-only syntax there.
+
+Run the tests with both TYPO3 versions. Switching an installed `vendor/` can make Composer fail, so delete it first:
+
+```bash
+rm -rf vendor composer.lock && composer update --with 'typo3/cms-core:^13.4'   # or ^14.3
+```
+
+The tests use PHPUnit 11. Test metadata goes in attributes (`#[DataProvider]`, `#[CoversClass]`), not docblock annotations, and data providers must be static.
+
+The test suites need no database. Whenever a test or check does need one (e.g. the extension in a whole TYPO3 installation), run it in a throw-away PostgreSQL container with the database in memory and without crash safety:
+
+```bash
+docker run -d --rm --name fal-webdav2-tests-db --tmpfs /var/lib/postgresql/data \
+  -e POSTGRES_PASSWORD=test -p 127.0.0.1:55439:5432 postgres:16-alpine \
+  -c fsync=off -c synchronous_commit=off -c full_page_writes=off
+docker rm -f fal-webdav2-tests-db   # afterwards
+```
 
 ## Architecture
 

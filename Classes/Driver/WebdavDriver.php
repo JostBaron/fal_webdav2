@@ -6,10 +6,10 @@ namespace Jbaron\FalWebdav\Driver;
 
 use Psr\Log\LoggerInterface;
 use TYPO3\CMS\Core\Log\LogManager;
+use TYPO3\CMS\Core\Resource\Capabilities;
 use TYPO3\CMS\Core\Resource\Driver\AbstractHierarchicalFilesystemDriver;
 use TYPO3\CMS\Core\Resource\Exception\FileOperationErrorException;
 use TYPO3\CMS\Core\Resource\Exception\ResourceDoesNotExistException;
-use TYPO3\CMS\Core\Resource\ResourceStorageInterface;
 use TYPO3\CMS\Core\Utility\GeneralUtility;
 use TYPO3\CMS\Core\Utility\PathUtility;
 
@@ -36,9 +36,11 @@ class WebdavDriver extends AbstractHierarchicalFilesystemDriver
     {
         parent::__construct($configuration);
 
-        $this->capabilities = ResourceStorageInterface::CAPABILITY_BROWSABLE
-            | ResourceStorageInterface::CAPABILITY_PUBLIC
-            | ResourceStorageInterface::CAPABILITY_WRITABLE;
+        $this->capabilities = new Capabilities(
+            Capabilities::CAPABILITY_BROWSABLE
+            | Capabilities::CAPABILITY_PUBLIC
+            | Capabilities::CAPABILITY_WRITABLE
+        );
 
         $this->webdavClientFactory = GeneralUtility::makeInstance(WebdavClientFactory::class);
     }
@@ -63,15 +65,25 @@ class WebdavDriver extends AbstractHierarchicalFilesystemDriver
         $this->logger = GeneralUtility::makeInstance(LogManager::class)->getLogger(__CLASS__);
     }
 
-    public function mergeConfigurationCapabilities($capabilities): int
+    public function mergeConfigurationCapabilities(Capabilities $capabilities): Capabilities
     {
-        $this->capabilities &= $capabilities;
+        $this->capabilities->and($capabilities);
         return $this->capabilities;
     }
 
     public function isCaseSensitiveFileSystem(): bool
     {
         return true;
+    }
+
+    /**
+     * All names are allowed, they are stored as they are.
+     *
+     * @param string $charset Only passed by TYPO3 13, 14 removed it.
+     */
+    public function sanitizeFileName(string $fileName, string $charset = ''): string
+    {
+        return $fileName;
     }
 
     public function getRootLevelFolder(): string
@@ -84,12 +96,12 @@ class WebdavDriver extends AbstractHierarchicalFilesystemDriver
         return $this->canonicalizeAndCheckFolderIdentifier(static::DEFAULT_FOLDER_ID);
     }
 
-    public function getPublicUrl($identifier): string
+    public function getPublicUrl(string $identifier): string
     {
         return $this->webdavClient->getPublicUrl($this->canonicalizeAndCheckFileIdentifier($identifier));
     }
 
-    public function createFolder($newFolderName, $parentFolderIdentifier = '', $recursive = false): string
+    public function createFolder(string $newFolderName, string $parentFolderIdentifier = '', bool $recursive = false): string
     {
         $newFolderPath = $this->getFolderIdentifierFromParentFolderAndFolderName(
             $parentFolderIdentifier,
@@ -106,7 +118,7 @@ class WebdavDriver extends AbstractHierarchicalFilesystemDriver
         return $newFolderPath;
     }
 
-    public function renameFolder($folderIdentifier, $newName): array
+    public function renameFolder(string $folderIdentifier, string $newName): array
     {
         $folderIdentifier = $this->canonicalizeAndCheckFolderIdentifier($folderIdentifier);
         $oldFolderParentIdentifier = $this->getParentFolderIdentifierOfIdentifier($folderIdentifier);
@@ -131,7 +143,7 @@ class WebdavDriver extends AbstractHierarchicalFilesystemDriver
         return $identifierMap;
     }
 
-    public function deleteFolder($folderIdentifier, $deleteRecursively = false): bool
+    public function deleteFolder(string $folderIdentifier, bool $deleteRecursively = false): bool
     {
         $folderIdentifier = $this->canonicalizeAndCheckFolderIdentifier($folderIdentifier);
         if ($deleteRecursively || $this->isFolderEmpty($folderIdentifier)) {
@@ -140,7 +152,7 @@ class WebdavDriver extends AbstractHierarchicalFilesystemDriver
         return false;
     }
 
-    public function fileExists($fileIdentifier): bool
+    public function fileExists(string $fileIdentifier): bool
     {
         $fileIdentifier = $this->canonicalizeAndCheckFileIdentifier($fileIdentifier);
         if (self::ROOT_FOLDER_ID === $fileIdentifier) {
@@ -150,7 +162,7 @@ class WebdavDriver extends AbstractHierarchicalFilesystemDriver
         return $this->webdavClient->pathExists($fileIdentifier);
     }
 
-    public function folderExists($folderIdentifier): bool
+    public function folderExists(string $folderIdentifier): bool
     {
         $folderIdentifier = $this->canonicalizeAndCheckFolderIdentifier($folderIdentifier);
         if (self::ROOT_FOLDER_ID === $folderIdentifier) {
@@ -159,13 +171,13 @@ class WebdavDriver extends AbstractHierarchicalFilesystemDriver
         return $this->webdavClient->pathExists($folderIdentifier);
     }
 
-    public function isFolderEmpty($folderIdentifier): bool
+    public function isFolderEmpty(string $folderIdentifier): bool
     {
         $folderIdentifier = $this->canonicalizeAndCheckFolderIdentifier($folderIdentifier);
         return $this->webdavClient->isFolderEmpty($folderIdentifier);
     }
 
-    public function addFile($localFilePath, $targetFolderIdentifier, $newFileName = '', $removeOriginal = true): string
+    public function addFile(string $localFilePath, string $targetFolderIdentifier, string $newFileName = '', bool $removeOriginal = true): string
     {
         $fileName = '' === $newFileName ? \basename($localFilePath) : $newFileName;
         $newFileIdentifier = $this->getFileIdentifierFromParentFolderAndFileName($targetFolderIdentifier, $fileName);
@@ -217,7 +229,7 @@ class WebdavDriver extends AbstractHierarchicalFilesystemDriver
         return $newFileIdentifier;
     }
 
-    public function createFile($fileName, $parentFolderIdentifier): string
+    public function createFile(string $fileName, string $parentFolderIdentifier): string
     {
         $newFileIdentifier = $this->getFileIdentifierFromParentFolderAndFileName($parentFolderIdentifier, $fileName);
 
@@ -259,7 +271,7 @@ class WebdavDriver extends AbstractHierarchicalFilesystemDriver
         return $newFileIdentifier;
     }
 
-    public function copyFileWithinStorage($fileIdentifier, $targetFolderIdentifier, $fileName): string
+    public function copyFileWithinStorage(string $fileIdentifier, string $targetFolderIdentifier, string $fileName): string
     {
         $fileIdentifier = $this->canonicalizeAndCheckFileIdentifier($fileIdentifier);
         $newFileIdentifier = $this->getFileIdentifierFromParentFolderAndFileName($targetFolderIdentifier, $fileName);
@@ -274,7 +286,7 @@ class WebdavDriver extends AbstractHierarchicalFilesystemDriver
         return $newFileIdentifier;
     }
 
-    public function renameFile($fileIdentifier, $newName): string
+    public function renameFile(string $fileIdentifier, string $newName): string
     {
         $fileIdentifier = $this->canonicalizeAndCheckFileIdentifier($fileIdentifier);
 
@@ -293,25 +305,25 @@ class WebdavDriver extends AbstractHierarchicalFilesystemDriver
         return $newFileIdentifier;
     }
 
-    public function replaceFile($fileIdentifier, $localFilePath): bool
+    public function replaceFile(string $fileIdentifier, string $localFilePath): bool
     {
         $fileIdentifier = $this->canonicalizeAndCheckFileIdentifier($fileIdentifier);
         return -1 !== $this->setFileContents($fileIdentifier, \file_get_contents($localFilePath));
     }
 
-    public function deleteFile($fileIdentifier): bool
+    public function deleteFile(string $fileIdentifier): bool
     {
         $fileIdentifier = $this->canonicalizeAndCheckFileIdentifier($fileIdentifier);
 
         return $this->webdavClient->delete($fileIdentifier);
     }
 
-    public function hash($fileIdentifier, $hashAlgorithm): string
+    public function hash(string $fileIdentifier, string $hashAlgorithm): string
     {
         return \hash($hashAlgorithm, $this->getFileContents($fileIdentifier));
     }
 
-    public function moveFileWithinStorage($fileIdentifier, $targetFolderIdentifier, $newFileName): string
+    public function moveFileWithinStorage(string $fileIdentifier, string $targetFolderIdentifier, string $newFileName): string
     {
         $fileIdentifier = $this->canonicalizeAndCheckFileIdentifier($fileIdentifier);
         $newFileIdentifier = $this->getFileIdentifierFromParentFolderAndFileName($targetFolderIdentifier, $newFileName);
@@ -326,7 +338,7 @@ class WebdavDriver extends AbstractHierarchicalFilesystemDriver
         return $newFileIdentifier;
     }
 
-    public function moveFolderWithinStorage($sourceFolderIdentifier, $targetFolderIdentifier, $newFolderName): array
+    public function moveFolderWithinStorage(string $sourceFolderIdentifier, string $targetFolderIdentifier, string $newFolderName): array
     {
         $sourceFolderIdentifier = $this->canonicalizeAndCheckFolderIdentifier($sourceFolderIdentifier);
         $targetFolderIdentifier = $this->canonicalizeAndCheckFolderIdentifier($targetFolderIdentifier);
@@ -349,7 +361,7 @@ class WebdavDriver extends AbstractHierarchicalFilesystemDriver
         return $identifierMap;
     }
 
-    public function copyFolderWithinStorage($sourceFolderIdentifier, $targetFolderIdentifier, $newFolderName): bool
+    public function copyFolderWithinStorage(string $sourceFolderIdentifier, string $targetFolderIdentifier, string $newFolderName): bool
     {
         $sourceFolderIdentifier = $this->canonicalizeAndCheckFolderIdentifier($sourceFolderIdentifier);
         $targetFolder = $this->getFolderIdentifierFromParentFolderAndFolderName(
@@ -360,14 +372,14 @@ class WebdavDriver extends AbstractHierarchicalFilesystemDriver
         return $this->webdavClient->copy($sourceFolderIdentifier, $targetFolder);
     }
 
-    public function getFileContents($fileIdentifier): string
+    public function getFileContents(string $fileIdentifier): string
     {
         $fileIdentifier = $this->canonicalizeAndCheckFileIdentifier($fileIdentifier);
 
         return $this->webdavClient->get($fileIdentifier);
     }
 
-    public function setFileContents($fileIdentifier, $contents): int
+    public function setFileContents(string $fileIdentifier, string $contents): int
     {
         $fileIdentifier = $this->canonicalizeAndCheckFileIdentifier($fileIdentifier);
 
@@ -400,13 +412,13 @@ class WebdavDriver extends AbstractHierarchicalFilesystemDriver
         return $written;
     }
 
-    public function fileExistsInFolder($fileName, $folderIdentifier): bool
+    public function fileExistsInFolder(string $fileName, string $folderIdentifier): bool
     {
         $fileIdentifier = $this->getFileIdentifierFromParentFolderAndFileName($folderIdentifier, $fileName);
         return $this->fileExists($fileIdentifier);
     }
 
-    public function folderExistsInFolder($folderName, $folderIdentifier): bool
+    public function folderExistsInFolder(string $folderName, string $folderIdentifier): bool
     {
         $completeFolderIdentifier = $this->getFolderIdentifierFromParentFolderAndFolderName(
             $folderIdentifier,
@@ -416,7 +428,7 @@ class WebdavDriver extends AbstractHierarchicalFilesystemDriver
         return $this->folderExists($completeFolderIdentifier);
     }
 
-    public function getFileForLocalProcessing($fileIdentifier, $writable = true): string
+    public function getFileForLocalProcessing(string $fileIdentifier, bool $writable = true): string
     {
         $fileContents = $this->getFileContents($fileIdentifier);
         $temporaryFileName = $this->getTemporaryFileName($fileIdentifier);
@@ -446,7 +458,7 @@ class WebdavDriver extends AbstractHierarchicalFilesystemDriver
         return $temporaryFileName;
     }
 
-    public function getPermissions($identifier): array
+    public function getPermissions(string $identifier): array
     {
         return [
             'r' => true,
@@ -454,26 +466,26 @@ class WebdavDriver extends AbstractHierarchicalFilesystemDriver
         ];
     }
 
-    public function dumpFileContents($identifier): void
+    public function dumpFileContents(string $identifier): void
     {
         echo $this->getFileContents($identifier);
     }
 
-    public function isWithin($folderIdentifier, $identifier): bool
+    public function isWithin(string $folderIdentifier, string $identifier): bool
     {
         $folderIdentifier = $this->canonicalizeAndCheckFolderIdentifier($folderIdentifier);
 
-        return \str_starts_with((string)$identifier, $folderIdentifier);
+        return \str_starts_with($identifier, $folderIdentifier);
     }
 
-    public function getFileInfoByIdentifier($fileIdentifier, array $propertiesToExtract = []): array
+    public function getFileInfoByIdentifier(string $fileIdentifier, array $propertiesToExtract = []): array
     {
         $fileIdentifier = $this->canonicalizeAndCheckFileIdentifier($fileIdentifier);
 
         return $this->extractFileInformation($fileIdentifier, $propertiesToExtract);
     }
 
-    public function getFolderInfoByIdentifier($folderIdentifier): array
+    public function getFolderInfoByIdentifier(string $folderIdentifier): array
     {
         $folderIdentifier = $this->canonicalizeAndCheckFolderIdentifier($folderIdentifier);
 
@@ -488,61 +500,61 @@ class WebdavDriver extends AbstractHierarchicalFilesystemDriver
         return $folderInfo;
     }
 
-    public function getFileInFolder($fileName, $folderIdentifier): string
+    public function getFileInFolder(string $fileName, string $folderIdentifier): string
     {
         return $this->getFileIdentifierFromParentFolderAndFileName($folderIdentifier, $fileName);
     }
 
     public function getFilesInFolder(
-        $folderIdentifier,
-        $start = 0,
-        $numberOfItems = 0,
-        $recursive = false,
+        string $folderIdentifier,
+        int $start = 0,
+        int $numberOfItems = 0,
+        bool $recursive = false,
         array $filenameFilterCallbacks = [],
-        $sort = '',
-        $sortRev = false
+        string $sort = '',
+        bool $sortRev = false
     ): array {
         return $this->listItems(
             $folderIdentifier,
             'file',
-            (int)$start,
-            (int)$numberOfItems,
-            (bool)$recursive,
+            $start,
+            $numberOfItems,
+            $recursive,
             $filenameFilterCallbacks,
-            (string)$sort,
-            (bool)$sortRev
+            $sort,
+            $sortRev
         );
     }
 
-    public function getFolderInFolder($folderName, $folderIdentifier): string
+    public function getFolderInFolder(string $folderName, string $folderIdentifier): string
     {
         return $this->getFolderIdentifierFromParentFolderAndFolderName($folderIdentifier, $folderName);
     }
 
     public function getFoldersInFolder(
-        $folderIdentifier,
-        $start = 0,
-        $numberOfItems = 0,
-        $recursive = false,
+        string $folderIdentifier,
+        int $start = 0,
+        int $numberOfItems = 0,
+        bool $recursive = false,
         array $folderNameFilterCallbacks = [],
-        $sort = '',
-        $sortRev = false
+        string $sort = '',
+        bool $sortRev = false
     ): array {
         return $this->listItems(
             $folderIdentifier,
             'directory',
-            (int)$start,
-            (int)$numberOfItems,
-            (bool)$recursive,
+            $start,
+            $numberOfItems,
+            $recursive,
             $folderNameFilterCallbacks,
-            (string)$sort,
-            (bool)$sortRev
+            $sort,
+            $sortRev
         );
     }
 
     public function countFilesInFolder(
-        $folderIdentifier,
-        $recursive = false,
+        string $folderIdentifier,
+        bool $recursive = false,
         array $filenameFilterCallbacks = []
     ): int {
         return \count(
@@ -551,8 +563,8 @@ class WebdavDriver extends AbstractHierarchicalFilesystemDriver
     }
 
     public function countFoldersInFolder(
-        $folderIdentifier,
-        $recursive = false,
+        string $folderIdentifier,
+        bool $recursive = false,
         array $folderNameFilterCallbacks = []
     ): int {
         return \count(

@@ -11,8 +11,8 @@ use PHPUnit\Framework\Attributes\CoversClass;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\MockObject\MockObject;
 use PHPUnit\Framework\TestCase;
+use TYPO3\CMS\Core\Resource\Capabilities;
 use TYPO3\CMS\Core\Resource\Exception\FileOperationErrorException;
-use TYPO3\CMS\Core\Resource\ResourceStorageInterface;
 use TYPO3\CMS\Core\Utility\GeneralUtility;
 
 #[CoversClass(WebdavDriver::class)]
@@ -83,19 +83,26 @@ class WebdavDriverTest extends TestCase
     public function testDriverIsBrowsablePublicAndWritable(): void
     {
         self::assertSame(
-            ResourceStorageInterface::CAPABILITY_BROWSABLE
-            | ResourceStorageInterface::CAPABILITY_PUBLIC
-            | ResourceStorageInterface::CAPABILITY_WRITABLE,
-            $this->subject->getCapabilities()
+            Capabilities::CAPABILITY_BROWSABLE
+            | Capabilities::CAPABILITY_PUBLIC
+            | Capabilities::CAPABILITY_WRITABLE,
+            $this->subject->getCapabilities()->__toInt()
         );
     }
 
     public function testMergeConfigurationCapabilitiesRestrictsCapabilities(): void
     {
-        $merged = $this->subject->mergeConfigurationCapabilities(ResourceStorageInterface::CAPABILITY_BROWSABLE);
+        $merged = $this->subject->mergeConfigurationCapabilities(
+            new Capabilities(Capabilities::CAPABILITY_BROWSABLE)
+        );
 
-        self::assertSame(ResourceStorageInterface::CAPABILITY_BROWSABLE, $merged);
-        self::assertSame(ResourceStorageInterface::CAPABILITY_BROWSABLE, $this->subject->getCapabilities());
+        self::assertSame(Capabilities::CAPABILITY_BROWSABLE, $merged->__toInt());
+        self::assertSame(Capabilities::CAPABILITY_BROWSABLE, $this->subject->getCapabilities()->__toInt());
+    }
+
+    public function testSanitizeFileNameKeepsTheName(): void
+    {
+        self::assertSame('Kühe & Schafe+1.txt', $this->subject->sanitizeFileName('Kühe & Schafe+1.txt'));
     }
 
     public function testFileSystemIsCaseSensitive(): void
