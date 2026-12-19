@@ -251,10 +251,17 @@ class WebdavDriverTest extends TestCase
 
     public function testCreateFileCreatesEmptyFile(): void
     {
-        self::assertTrue($this->subject->createFile('empty.txt', $this->testFolder));
+        $identifier = $this->subject->createFile('empty.txt', $this->testFolder);
 
-        self::assertTrue($this->subject->fileExists($this->testFolder . 'empty.txt'));
-        self::assertSame('', $this->subject->getFileContents($this->testFolder . 'empty.txt'));
+        self::assertSame($this->testFolder . 'empty.txt', $identifier);
+        self::assertTrue($this->subject->fileExists($identifier));
+        self::assertSame('', $this->subject->getFileContents($identifier));
+    }
+
+    public function testCreateFileInMissingFolderThrows(): void
+    {
+        $this->expectException(FileOperationErrorException::class);
+        $this->subject->createFile('empty.txt', $this->testFolder . 'missing/');
     }
 
     public function testFileExistsReturnsFalseForMissingFile(): void
@@ -507,7 +514,10 @@ class WebdavDriverTest extends TestCase
         $driver->initialize();
 
         self::assertSame(8, $driver->setFileContents($this->testFolder . 'file.txt', 'contents'));
-        self::assertTrue($driver->createFile('empty.txt', $this->testFolder));
+        self::assertSame(
+            $this->testFolder . 'empty.txt',
+            $driver->createFile('empty.txt', $this->testFolder)
+        );
         self::assertSame(
             $this->testFolder . 'added.txt',
             $driver->addFile($this->createLocalFile('added'), $this->testFolder, 'added.txt')

@@ -766,7 +766,17 @@ class WebdavDriverTest extends TestCase
             }))
             ->willReturn(true);
 
-        self::assertTrue($this->subject->createFile('new.txt', '/folder/'));
+        // TYPO3's ResourceStorage looks the new file up by the returned identifier.
+        self::assertSame('/folder/new.txt', $this->subject->createFile('new.txt', '/folder/'));
+    }
+
+    public function testCreateFileThrowsIfUploadFails(): void
+    {
+        $this->webdavClient->method('uploadFile')->willReturn(false);
+
+        $this->expectException(FileOperationErrorException::class);
+        $this->expectExceptionCode(1797674401);
+        $this->subject->createFile('new.txt', '/folder/');
     }
 
     public function testCopyFileWithinStorage(): void
